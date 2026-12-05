@@ -51,7 +51,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
 
     [ObservableProperty]
-    private string _trainingDataDir = "C:/Dev/ML DataSets/flower_photos";
+    private string _trainingDataDir = "C:\\tmp\\FlowersDataset\\train";
 
     public event Action<TrainingResultsViewModel>? TrainingResultsReady;
 

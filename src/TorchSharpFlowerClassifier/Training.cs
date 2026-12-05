@@ -2,7 +2,9 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
+
 using TorchSharp;
+
 using static TorchSharp.torch;
 using static TorchSharp.torchvision;
 
@@ -15,7 +17,7 @@ public class Training
     public static string ModelWeightsDirectory => "ModelWeights";
     public static int ImageSize => 256;
 
-    private int _epochs = 80;
+    private int _epochs = 800;
     private int _batchSize = 64;
 
     // metrics
@@ -73,12 +75,12 @@ public class Training
 
 
 
-        var resize   = transforms.Resize(ImageSize, ImageSize);
-        var hflip    = transforms.HorizontalFlip();
-        var rotate   = transforms.Rotate(10);
-        var color    = transforms.ColorJitter(brightness: 0.2f, contrast: 0.2f, saturation: 0.2f, hue: 0.1f);
+        var resize = transforms.Resize(ImageSize, ImageSize);
+        var hflip = transforms.HorizontalFlip();
+        var rotate = transforms.Rotate(10);
+        var color = transforms.ColorJitter(brightness: 0.2f, contrast: 0.2f, saturation: 0.2f, hue: 0.1f);
         var contrast = transforms.AdjustContrast(1.2f);
-        
+
         var transform = new ITransform[]
         {
             resize,
@@ -113,7 +115,12 @@ public class Training
         IEnumerable<(Tensor image, Tensor label)> valSamples = dataLoader.Skip(trainSize).Take(validationSize);
         IEnumerable<(Tensor image, Tensor label)> testSamples = dataLoader.Skip(trainSize + validationSize);
 
-
+        IEnumerable<(Tensor image, Tensor label)> trainSamplesGpu = CopyToDevice(trainSamples, device)
+            .ToArray();
+        IEnumerable<(Tensor image, Tensor label)> valSamplesGpu = CopyToDevice(valSamples,device)
+            .ToArray();
+        //IEnumerable<(Tensor image, Tensor label)> testSamplesGpu = CopyToDevice(testSamples,device);
+        try\
         var model = new ClassifierModel(numClasses: dataLoader.ClassCount);
         model.to(device);
 
@@ -123,7 +130,7 @@ public class Training
             model.parameters(),
             lr: 0.0002,
             weight_decay: 1e-5
-        );
+        );  
 
         var trainingStopwatch = Stopwatch.StartNew();
 
@@ -144,7 +151,8 @@ public class Training
                 Status = $"Loading training data for epoch {epoch + 1}/{_epochs}..."
             });
 
-            var trainBatches = Batch(trainSamples, _batchSize, device, shuffle: true).ToList();
+            var trainBatches = BatchGpu(trainSamplesGpu, _batchSize, device, shuffle: true).ToList();
+            //var trainBatches = Batch(trainSamples, _batchSize, device, shuffle: true).ToList();
             int totalBatches = trainBatches.Count;
 
             // batch loop
@@ -191,7 +199,8 @@ public class Training
                 TotalCompletionPercentage = (double)epoch / (double)_epochs * 100.0,
                 Status = $"Loading validation data for epoch {epoch + 1}/{_epochs}..."
             });
-            var valBatches = Batch(valSamples, _batchSize, device).ToList();
+            var valBatches = BatchGpu(valSamplesGpu, _batchSize, device).ToList();
+            //var valBatches = BatchGpu(valSamplesGpu, _batchSize, device).ToList();
             int totalValBatches = valBatches.Count;
 
             using (torch.no_grad())
@@ -245,8 +254,8 @@ public class Training
 
             var eta = TimeSpan.FromSeconds(etaSeconds);
 
-            string updateMessage = 
-                $"{DateTime.Now.ToString("HH:mm:ss")} | " + 
+            string updateMessage =
+                $"{DateTime.Now.ToString("HH:mm:ss")} | " +
                 $"Epoch {epoch + 1}/{_epochs} | " +
                 $"Train Loss: {avgTrainLoss:F4} | Val Loss: {avgValLoss:F4} | " +
                 $"Train Acc: {trainAccuracy:F2}% | Val Acc: {valAccuracy:F2}% | " +
@@ -293,8 +302,8 @@ public class Training
 
         Debug.WriteLine($"Test Loss: {avgTestLoss:F4}");
         Debug.WriteLine($"Test Accuracy: {testAccuracy:F2}%");
-        
-        
+
+
         // save the model
         model.save(modelSavePath);
     }
@@ -329,6 +338,61 @@ public class Training
                 torch.stack(batchLabels.ToArray()).to(device)
             );
         }
+    }
+    private static IEnumerable<(Tensor X, Tensor y)> BatchGpu(
+        IEnumerable<(Tensor image, Tensor label)> data,
+        int batchSize,
+        Device device,
+        bool shuffle = false)
+    {
+        var enumerator = shuffle ? data.OrderBy(_ => Guid.NewGuid()).GetEnumerator() : data.GetEnumerator();
+
+        while (true)
+        {
+            var batchImages = new List<Tensor>();
+            var batchLabels = new List<Tensor>();
+
+            for (int i = 0; i < batchSize && enumerator.MoveNext(); i++)
+            {
+                var (image, label) = enumerator.Current;
+                batchImages.Add(image);
+                batchLabels.Add(label);
+            }
+
+            if (batchImages.Count == 0) yield break;
+
+            yield return (
+                torch.stack(batchImages.ToArray()),
+                torch.stack(batchLabels.ToArray())
+            );
+        }
+    }
+    private static IEnumerable<(Tensor X, Tensor y)> CopyToDevice(
+        IEnumerable<(Tensor image, Tensor label)> data,
+        Device device)
+    {
+        var enumerator = data.GetEnumerator();
+
+        //while (true)
+        //{
+            //var batchImages = new List<Tensor>();
+            //var batchLabels = new List<Tensor>();
+
+            for (int i = 0; enumerator.MoveNext(); i++)
+            {
+                var (image, label) = enumerator.Current;
+                //batchImages.Add(image);
+                //batchLabels.Add(label);
+                yield return (image.to(device), label.to(device));
+            }
+
+            //if (batchImages.Count == 0) yield break;
+
+            //yield return (
+            //    torch.stack(batchImages.ToArray()).to(device),
+            //    torch.stack(batchLabels.ToArray()).to(device)
+            //);
+        //}
     }
 
 

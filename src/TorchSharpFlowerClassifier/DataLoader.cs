@@ -1,16 +1,21 @@
 ﻿
+using SkiaSharp;
+
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text;
-using SkiaSharp;
+
 using TorchSharp;
+
 using static TorchSharp.torch;
-using static TorchSharp.torch.distributions.transforms;
 
 namespace TorchSharpFlowerClassifier;
-
-internal class DataLoader : IEnumerable<(Tensor image, Tensor label)> //, IDisposable
+//don’t dispose the loader while another thread is using a returned tensor. 
+//the lock doesn’t protect concurrent changes to the sample ordering in GetEnumerator,
+//so the loader as a whole isn’t yet thread-safe
+internal class DataLoader : IEnumerable<(string path, Tensor image, Tensor label)>, IDisposable
 {
     private List<(string path, long label)> _samples = new();
     private readonly int _imageSize;
@@ -54,9 +59,79 @@ internal class DataLoader : IEnumerable<(Tensor image, Tensor label)> //, IDispo
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    private ConcurrentDictionary<string, (string, Tensor, Tensor)> ImageCache
+    {
+        get => field;//?? throw new Exception("ImageCache is not initialized- maybe disposed.")
+        set;
+    } = //[with(StringComparer.OrdinalIgnoreCase)];
+        new ConcurrentDictionary<string, (string, Tensor, Tensor)>
+        (StringComparer.OrdinalIgnoreCase);
 
+    private readonly Lock _lock = new();
+    private (string path, Tensor image, Tensor label) GetSampleData((string path, long label) sample)
+    {
+        //check for disposal
+        //enumeration in flight after disposal is not allowed
+        lock (_lock)
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(DataLoader));
+            return ImageCache.GetOrAdd(sample.path, path =>
+            {
+                (string path, Tensor image, Tensor label) result
+                = ReadSample(sample, _imageSize);
+                return result;
+            });
+        }
+    }
+    public IEnumerator<(string path, Tensor image, Tensor label)> GetEnumerator()
+    {
+        //check for disposal
+        //even empty enumerator should not be used after disposal
+        lock (_lock)
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(DataLoader));
+        }
+        // reproducible shuffle
+        // otherwise we would mix train, test, validation samples in a non-deterministic way
+        var rnd = new Random(42);
+        _samples = ShuffleSamples ? _samples.OrderBy(_ => rnd.Next()).ToList() : _samples;
 
-    public IEnumerator<(Tensor image, Tensor label)> GetEnumerator()
+        foreach ((string path, long label) sample in _samples)
+        {
+            var result = GetSampleData(sample);
+            yield return result;
+        }
+    }
+
+    private static (string path, Tensor image, Tensor label) ReadSample((string path, long label) sample, int _imageSize)
+    {
+        var (path, label) = sample;
+
+        SKBitmap bitmap = SKBitmap.Decode(path);
+
+        SKSamplingOptions samplingOptions;
+        if (_imageSize > bitmap.Width || _imageSize > bitmap.Height)
+        {
+            // Upscaling: Using Mitchell cubic resampler for good quality
+            samplingOptions = new SKSamplingOptions(SKCubicResampler.Mitchell);
+        }
+        else
+        {
+            // Downscaling: Using linear filtering with linear mipmaps for anti-aliasing
+            samplingOptions = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
+        }
+        // resize
+        SKBitmap resizedBitmap = bitmap.Resize(new SKImageInfo(_imageSize, _imageSize, SKColorType.Rgba8888), samplingOptions);
+
+        var imageTensor = ImageToTensor(resizedBitmap);
+        var labelTensor = torch.tensor(label, dtype: ScalarType.Int64);
+
+        bitmap.Dispose();
+        resizedBitmap.Dispose();
+
+        return (path, imageTensor, labelTensor);
+    }
+    private IEnumerator<(string path, Tensor image, Tensor label)> GetEnumeratorOG()
     {
         // reproducible shuffle
         var rnd = new Random(42);
@@ -88,7 +163,7 @@ internal class DataLoader : IEnumerable<(Tensor image, Tensor label)> //, IDispo
             bitmap.Dispose();
             resizedBitmap.Dispose();
 
-            yield return (imageTensor, labelTensor);
+            yield return (path, imageTensor, labelTensor);
         }
     }
 
@@ -134,7 +209,7 @@ internal class DataLoader : IEnumerable<(Tensor image, Tensor label)> //, IDispo
         // Scale from integer 0-255 range to float 0.0-1.0 range
         // channels first (Channels, Height, Width).
         Tensor floatTensor = tensor.to(ScalarType.Float32)
-                                   .div(255.0f); 
+                                   .div(255.0f);
 
         // Optional: Permute dimensions from HWC to CHW (standard PyTorch format)
         Tensor inputTensor = floatTensor.permute(2, 0, 1);
@@ -150,4 +225,20 @@ internal class DataLoader : IEnumerable<(Tensor image, Tensor label)> //, IDispo
         return inputTensor;
     }
 
+    private bool _disposed = false;
+    void IDisposable.Dispose()
+    {
+        lock (_lock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            var samples = ImageCache?.Values ?? [];
+            foreach (var (_, image, label) in samples)
+            {
+                image.Dispose();
+                label.Dispose();
+            }
+            ImageCache?.Clear();
+        }
+    }
 }

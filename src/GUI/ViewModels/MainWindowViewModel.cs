@@ -9,6 +9,7 @@ using SkiaSharp;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -64,7 +65,10 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private void UpdateLogText()
     {
-        LogText = string.Join("\n", LogMessages);
+        const int maxDisplayedMessages = 500;
+        var recentMessages = LogMessages.TakeLast(maxDisplayedMessages);
+        var prefix = LogMessages.Count > maxDisplayedMessages ? "[Showing the most recent 500 messages]\n" : "";
+        LogText = prefix + string.Join("\n", recentMessages);
     }
 
 
@@ -141,12 +145,18 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             if (_training == null)
             {
+                var batchLogTimer = new Stopwatch();
                 var progress = new Progress<TrainingProgress>(progress =>
                 {
-                    // Update the log messages based on progress updates
-                    LogMessages.Add($"{progress.Status}");
                     EpochProgress = progress.EpochCompletionPercentage;
                     TotalProgress = progress.TotalCompletionPercentage;
+
+                    if (!progress.IsBatchUpdate || !batchLogTimer.IsRunning || batchLogTimer.Elapsed >= TimeSpan.FromSeconds(1))
+                    {
+                        LogMessages.Add(progress.Status);
+                        if (progress.IsBatchUpdate)
+                            batchLogTimer.Restart();
+                    }
                 });
 
                 _training = new Training(progress);

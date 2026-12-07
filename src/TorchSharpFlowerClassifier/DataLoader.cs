@@ -93,10 +93,11 @@ internal class DataLoader : IEnumerable<(string path, Tensor image, Tensor label
         }
         // reproducible shuffle
         // otherwise we would mix train, test, validation samples in a non-deterministic way
+        //but the split isn’t stratified, so small classes may be poorly represented.
         var rnd = new Random(42);
-        _samples = ShuffleSamples ? _samples.OrderBy(_ => rnd.Next()).ToList() : _samples;
+        var localSamples = ShuffleSamples ? _samples.OrderBy(_ => rnd.Next()).ToList() : _samples;
 
-        foreach ((string path, long label) sample in _samples)
+        foreach ((string path, long label) sample in localSamples)
         {
             var result = GetSampleData(sample);
             yield return result;

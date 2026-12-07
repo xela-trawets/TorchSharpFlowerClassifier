@@ -37,6 +37,23 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private string _logText = string.Empty;
 
+    private const int LogWindowSize = 20;
+    private double _logStartIndex;
+
+    public double LogStartIndex
+    {
+        get => _logStartIndex;
+        set
+        {
+            var index = Math.Clamp(Math.Round(value), 0, LogMaximum);
+            if (SetProperty(ref _logStartIndex, index))
+                UpdateLogText();
+        }
+    }
+
+    [ObservableProperty]
+    private double _logMaximum;
+
     [ObservableProperty]
     private double _epochProgress;
 
@@ -60,15 +77,20 @@ public partial class MainWindowViewModel : ViewModelBase
 
     public MainWindowViewModel()
     {
-        LogMessages.CollectionChanged += (s, e) => UpdateLogText();
+        LogMessages.CollectionChanged += (s, e) =>
+        {
+            bool followLatest = LogStartIndex >= LogMaximum;
+            LogMaximum = Math.Max(0, LogMessages.Count - LogWindowSize);
+            LogStartIndex = followLatest ? LogMaximum : Math.Min(LogStartIndex, LogMaximum);
+            UpdateLogText();
+        };
     }
 
     private void UpdateLogText()
     {
-        const int maxDisplayedMessages = 500;
-        var recentMessages = LogMessages.TakeLast(maxDisplayedMessages);
-        var prefix = LogMessages.Count > maxDisplayedMessages ? "[Showing the most recent 500 messages]\n" : "";
-        LogText = prefix + string.Join("\n", recentMessages);
+        int start = (int)LogStartIndex;
+        int count = Math.Min(LogWindowSize, LogMessages.Count - start);
+        LogText = string.Join("\n", Enumerable.Range(start, count).Select(index => LogMessages[index]));
     }
 
 

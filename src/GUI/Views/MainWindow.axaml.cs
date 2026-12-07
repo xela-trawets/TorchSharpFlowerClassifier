@@ -29,11 +29,18 @@ public partial class MainWindow : Window
             {
                 if (args.PropertyName == nameof(vm.LogText))
                 {
-                    // Scroll to end when LogText changes
                     Dispatcher.UIThread.Post(() =>
                     {
-                        logTextBox.CaretIndex = logTextBox.Text?.Length ?? 0;
-                        logTextBox.ScrollToLine(logTextBox.GetLineCount() - 1);
+                        if (vm.LogStartIndex >= vm.LogMaximum)
+                        {
+                            logTextBox.CaretIndex = logTextBox.Text?.Length ?? 0;
+                            logTextBox.ScrollToLine(logTextBox.GetLineCount() - 1);
+                        }
+                        else
+                        {
+                            logTextBox.CaretIndex = 0;
+                            logTextBox.ScrollToLine(0);
+                        }
                     });
                 }
             };

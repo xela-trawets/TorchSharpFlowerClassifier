@@ -31,4 +31,10 @@
   <ItemGroup>
     <ProjectReference Include="..\TorchSharpFlowerClassifier\TorchSharpFlowerClassifier.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Update="resnet18-f37072fd.pth">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 </Project>

@@ -4,14 +4,19 @@ using System.Collections.Generic;
 using System.Text;
 using SkiaSharp;
 using TorchSharp;
+using TorchSharp.Modules;
+
 using static TorchSharp.torch;
+using static TorchSharp.torch.nn;
+using static TorchSharp.torchvision;
 
 namespace TorchSharpFlowerClassifier;
 
 public class Inference
 {
 
-    private ClassifierModel _model;
+    private Module<Tensor, Tensor> _model;
+    //Training derives class indices from sorted folder names, but hard coded here for inference.
     private string[] _classIndexToName =
     {
         "daisy",
@@ -101,7 +106,8 @@ public class Inference
             throw new FileNotFoundException($"Model file not found: {modelPath}");
         }
 
-        _model = new ClassifierModel(5);
+        var modelBox = new ClassifierModel(5);
+        _model = modelBox.FullModel;
         _model.to(device);
         _model.load(modelPath);
         _model.eval();

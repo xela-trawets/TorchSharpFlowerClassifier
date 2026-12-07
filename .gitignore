@@ -76,3 +76,7 @@
 # Local environment
 **/.env
 **/.env.*
+/src/GUI/py/src/py/resnet18_imagenet1k.pth
+
+# Locally generated ResNet weights
+resnet18_imagenet1k.dat

@@ -3,13 +3,13 @@
         xmlns:vm="using:GUI.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="1500" d:DesignHeight="900"
-        x:Class="GUI.Views.MainWindow"
-        x:DataType="vm:MainWindowViewModel"
-        Icon="/Assets/avalonia-logo.ico"
-        Title="Flower Image Classifier"
-		Width="1500"
-		Height="900">
+		mc:Ignorable="d" d:DesignWidth="750" d:DesignHeight="630"
+		x:Class="GUI.Views.MainWindow"
+		x:DataType="vm:MainWindowViewModel"
+		Icon="/Assets/avalonia-logo.ico"
+		Title="Flower Image Classifier"
+		Width="750"
+		Height="630">
 
     <Design.DataContext>
         <!-- This only sets the DataContext for the previewer in an IDE,
@@ -19,62 +19,75 @@
 
     
 	<Grid RowDefinitions="*,230, 40">
-		<Grid ColumnDefinitions="*,1.7*" >
-			<StackPanel Spacing="10" Grid.Column="0" Margin="10">
-				<Button Content="Load an image and classify" Command="{Binding LoadAndClassifyButtonClick}" HorizontalAlignment="Center" Margin="10" Padding="12" CornerRadius="12"/>
-				<DataGrid ItemsSource="{Binding DisplayResults}" 
-						AutoGenerateColumns="False" 
-						Margin="10"
-						GridLinesVisibility="All"
-						BorderThickness="1"
-						BorderBrush="Gray"
-						MaxWidth="350"
-						MinHeight="200"
+		<TabControl>
+			<TabItem Header="Training">
+				<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+					<StackPanel Spacing="10" Margin="10">
+						<Label Content="Model File Name: " Margin="5,0"/>
+						<TextBox Text="{Binding ModelFileName, Mode=TwoWay}" Margin="5,0"/>
+						<Label Content="Training Data folder: " Margin="5,0"/>
+						<TextBox Text="{Binding TrainingDataDir, Mode=TwoWay}" Margin="5,0"/>
+						<Button Content="Train Model" Command="{Binding TrainModelButtonClick}" HorizontalAlignment="Center" Margin="5" Padding="12" CornerRadius="12"/>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+			<TabItem Header="Classification">
+				<Grid ColumnDefinitions="*,*">
+					<Grid RowDefinitions="Auto,Auto,*,Auto" Margin="10">
+						<StackPanel>
+							<Label Content="Model File Name: "/>
+							<TextBox Text="{Binding ModelFileName, Mode=TwoWay}"/>
+						</StackPanel>
+						<Button Grid.Row="1" Content="Load an image and classify" Command="{Binding LoadAndClassifyButtonClick}" HorizontalAlignment="Center" Margin="5" Padding="12" CornerRadius="12"/>
+						<DataGrid Grid.Row="2" ItemsSource="{Binding DisplayResults}"
+								AutoGenerateColumns="False"
+								GridLinesVisibility="All"
+								BorderThickness="1"
+								BorderBrush="Gray">
+							<DataGrid.Columns>
+								<DataGridTextColumn Header="Class" Binding="{Binding Classification}" Width="*" />
+								<DataGridTextColumn Header="Probability" Binding="{Binding Probability}" Width="*" />
+							</DataGrid.Columns>
+						</DataGrid>
+						<TextBlock Grid.Row="3" Text="{Binding ClassificationMessage}" FontSize="24" TextWrapping="Wrap" Margin="5" Foreground="Green"/>
+					</Grid>
+					<Border Grid.Column="1" BorderBrush="Gray" BorderThickness="1" CornerRadius="5" Margin="10"
+							MaxWidth="320" MaxHeight="320" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+						<Image Source="{Binding DisplayBitmap}" Stretch="Uniform" Margin="10"/>
+					</Border>
+				</Grid>
+			</TabItem>
+		</TabControl>
 
-					>
-					<DataGrid.Columns>
-						<DataGridTextColumn Header="Class" Binding="{Binding Classification}" Width="*" />
-						<DataGridTextColumn Header="Probability" Binding="{Binding Probability}" Width="*" />
-					</DataGrid.Columns>
-				</DataGrid>
-				
-				<TextBlock Text="{Binding ClassificationMessage}" FontSize="50" Margin="5" Foreground="Green"/>
-				
-				<Label Content="Model File Name: " Margin="5, 0"/>
-				<TextBox Text="{Binding ModelFileName, Mode=TwoWay}" Margin="5, 0"/>
-
-				<Label Content="Training Data folder: " Margin="5, 0"/>
-				<TextBox Text="{Binding TrainingDataDir, Mode=TwoWay}" Margin="5, 0"/>
-
-				<Button Content="Train Model" Command="{Binding TrainModelButtonClick}" HorizontalAlignment="Center" Margin="5" Padding="12" CornerRadius="12"/>
-
-			</StackPanel>
-
-			<Border Grid.Column="1" BorderBrush="Gray" BorderThickness="1" CornerRadius="5" Margin="10">
-				<Image Source="{Binding DisplayBitmap}" Stretch="Uniform" Margin="10" Grid.Row="0"/>
-			</Border>
-			
+		<Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="10">
+			<TextBox Name="LogTextBox"
+				Text="{Binding LogText, Mode=OneWay}"
+				VerticalAlignment="Stretch"
+				TextWrapping="Wrap"
+				AcceptsReturn="True"
+				IsReadOnly="True"
+				ScrollViewer.VerticalScrollBarVisibility="Auto"
+				FontFamily="Consolas"
+				FontSize="13"
+				Foreground="Green" />
+			<ScrollBar Grid.Column="1"
+				Orientation="Vertical"
+				Minimum="0"
+				Maximum="{Binding LogMaximum}"
+				Value="{Binding LogStartIndex, Mode=TwoWay}"
+				SmallChange="1"
+				LargeChange="20"
+				ViewportSize="20"
+				AllowAutoHide="False"
+				ToolTip.Tip="Scroll through log messages" />
 		</Grid>
 
-
-		<TextBox Name="LogTextBox"
-			Text="{Binding LogText, Mode=OneWay}"
-			Grid.Row="1" Margin="10"
-			VerticalAlignment="Stretch"
-			TextWrapping="Wrap"
-			AcceptsReturn="True"
-			IsReadOnly="True"
-			FontFamily="Consolas"
-			FontSize="13"
-			Foreground="Green"
-        />
-
-		<StackPanel Grid.Row="2" Orientation="Horizontal">
+		<Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,*">
 			<TextBlock Text="Epoch: " VerticalAlignment="Center" Margin="10,5"/>
-			<ProgressBar Value="{Binding EpochProgress}" Width="650" Height="20" Minimum="0" Maximum="100" Foreground="Green" />
-			<TextBlock Text="Total: " VerticalAlignment="Center" Margin="10,5"/>
-			<ProgressBar Value="{Binding TotalProgress}" Width="650" Height="20"  Minimum="0" Maximum="100" Foreground="Green" />
-		</StackPanel>
+			<ProgressBar Grid.Column="1" Value="{Binding EpochProgress}" Height="20" Minimum="0" Maximum="100" Foreground="Green" />
+			<TextBlock Grid.Column="2" Text="Total: " VerticalAlignment="Center" Margin="10,5"/>
+			<ProgressBar Grid.Column="3" Value="{Binding TotalProgress}" Height="20" Minimum="0" Maximum="100" Foreground="Green" />
+		</Grid>
 
 	</Grid>
 
